@@ -18,7 +18,7 @@ def map_root_cause():
 
     reports = []
 
-    print("\n📌 Detailed Incident Reports:")
+    print("\nDetailed Incident Reports:")
     for _, row in anomalies[anomalies["Anomaly"] == 1].iterrows():
         seq = eval(str(row["Sequence"])) if isinstance(row["Sequence"], str) else row["Sequence"]
 
@@ -46,4 +46,5 @@ def map_root_cause():
 
     df = pd.DataFrame(reports)
     df.to_csv("incident_reports.csv", index=False)
-    print("\n✅ Incident reports saved to incident_reports.csv")
+    print("\nIncident reports saved to incident_reports.csv")
+
