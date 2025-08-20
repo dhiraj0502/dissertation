@@ -1,48 +1,41 @@
 import pandas as pd
+from datetime import datetime
 
-PARSED_DIR = "./parsed"
 LOG_FILE = "HDFS_2k.log"
+PARSED_DIR = "./parsed"
 ANOMALY_RESULTS = "anomaly_results.csv"
 
-def map_root_cause():
-    print("Mapping anomalies to probable root causes..")
+def format_timestamp(date_str, time_str):
+    try:
+        return datetime.strptime(f"{date_str} {time_str}", "%y%m%d %H%M%S").strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return f"{date_str} {time_str}"
 
+def map_root_cause():
+    print("Mapping anomalies to probable root causes...")
     parsed_logs = pd.read_csv(f"{PARSED_DIR}/{LOG_FILE}_structured.csv")
     anomalies = pd.read_csv(ANOMALY_RESULTS)
 
     reports = []
 
-    print("\nDetailed Incident Reports:")
+    print("\n📌 Detailed Incident Reports:")
     for _, row in anomalies[anomalies["Anomaly"] == 1].iterrows():
-        seq = row["Sequence"]
-        seq = eval(seq) if isinstance(seq, str) else seq
+        seq = eval(str(row["Sequence"])) if isinstance(row["Sequence"], str) else row["Sequence"]
 
-        # Root cause → most frequent component in that sequence
+        # Pick the most frequent component in this sequence
         components = parsed_logs[parsed_logs["EventTemplate"].isin(
             parsed_logs["EventTemplate"].unique()[seq]
         )]["Component"].value_counts()
         root_cause = components.idxmax() if not components.empty else "Unknown"
 
-        pid, timestamp = "Unknown", "Unknown"
+        # Try to extract PID + timestamp
+        log_line = parsed_logs[parsed_logs["Content"].str.contains(str(row["SessionID"]))].head(1)
+        if not log_line.empty:
+            pid = log_line["Pid"].values[0]
+            timestamp = format_timestamp(str(log_line["Date"].values[0]), str(log_line["Time"].values[0]))
+        else:
+            pid, timestamp = "Unknown", "Unknown"
 
-        session_id = str(row["SessionID"])
-        if session_id.startswith("blk_"):  
-            log_line = parsed_logs[parsed_logs["Content"].str.contains(session_id)].head(1)
-            if not log_line.empty:
-                pid = log_line["Pid"].values[0]
-                timestamp = f"{log_line['Date'].values[0]} {log_line['Time'].values[0]}"
-
-        elif session_id.startswith("session_"):  
-            try:
-                log_idx = int(session_id.split("_")[-1])
-                if log_idx < len(parsed_logs):
-                    log_line = parsed_logs.iloc[log_idx]
-                    pid = log_line["Pid"]
-                    timestamp = f"{log_line['Date']} {log_line['Time']}"
-            except Exception:
-                pass
-
-        # Print
         print(f"PID={pid} | Root Cause: {root_cause} | Timestamp={timestamp}")
 
         reports.append({
@@ -51,10 +44,6 @@ def map_root_cause():
             "Timestamp": timestamp
         })
 
-    # Save to CSV
-    report_df = pd.DataFrame(reports)
-    report_df.to_csv("incident_reports.csv", index=False)
-    print("\nIncident reports saved to incident_reports.csv")
-
-if __name__ == "__main__":
-    map_root_cause()
+    df = pd.DataFrame(reports)
+    df.to_csv("incident_reports.csv", index=False)
+    print("\n✅ Incident reports saved to incident_reports.csv")
